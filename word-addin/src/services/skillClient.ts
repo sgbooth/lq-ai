@@ -2,13 +2,16 @@ import {
   store,
   skillsAtom,
   selectedSkillNamesAtom,
+  skillInputDefsAtom,
+  skillInputValuesAtom,
   userSkillsAtom,
   userSkillVersionsAtom,
 } from "@/store";
 import { actions } from "@/actions";
-import type { SkillSummary } from "@/domain/types";
+import type { SkillSummary } from "@/lib/types";
+import { flattenSkillInputs, type SkillInputs as DeclaredInputs } from "@/lib/skillInputs";
+import { apiRequest } from "@/services/apiClient";
 import {
-  listSkillsApiV1SkillsGet,
   autocompleteSkillsApiV1SkillsAutocompleteGet,
   getSkillApiV1SkillsSkillNameGet,
   getSkillContentsApiV1SkillsSkillNameContentsGet,
@@ -37,7 +40,7 @@ import type {
  * Response bodies for list/get-one/contents/fork come back untyped
  * (`unknown`) from the generated client — those handlers forward domain
  * dicts without a declared `response_model` — so those are cast to this
- * codebase's own `SkillSummary` (domain/types.ts), same caveat as
+ * codebase's own `SkillSummary` (lib/types.ts), same caveat as
  * documented in ../../CLAUDE.md's "Type fidelity varies by endpoint".
  *
  * Selection (`toggleSelected`/`clearSelected`) is a flat "currently
@@ -49,13 +52,14 @@ export const skillClient = {
    *  team skills together, matching the composer's skill picker. Called
    *  once from `services/bootstrap.ts`'s `initializeApp()` after login;
    *  call again to refresh (e.g. after a fork changes what's available). */
+  // apiRequest rather than the generated call: it refreshes an expired token on a 401, which
+  // the generated client doesn't, and a startup load that 401s is never retried.
   async get(): Promise<void> {
-    const { data, error } = await listSkillsApiV1SkillsGet();
-    if (error || !data) {
+    try {
+      store.set(skillsAtom, await apiRequest<SkillSummary[]>("/skills"));
+    } catch {
       actions.showNotification(`Error Loading Skills`, false);
-      return;
     }
-    store.set(skillsAtom, data as SkillSummary[]);
   },
 
   /** `GET /api/v1/skills/{skill_name}` — single skill detail. Returned
@@ -134,6 +138,46 @@ export const skillClient = {
       return;
     }
     await Promise.all([skillClient.get(), userSkillClient.get()]);
+  },
+
+  /**
+   * Adds a skill to the composer's skill row and loads its declared inputs, so the row can
+   * offer a form for them and the send can bind them. Adding one already there does nothing.
+   */
+  async attach(name: string): Promise<void> {
+    if (store.get(selectedSkillNamesAtom).includes(name)) return;
+    store.set(selectedSkillNamesAtom, (prev) => [...prev, name]);
+    if (store.get(skillInputDefsAtom)[name]) return;
+    try {
+      const declared = await apiRequest<DeclaredInputs>(
+        `/skills/${encodeURIComponent(name)}/inputs`
+      );
+      store.set(skillInputDefsAtom, (prev) => ({ ...prev, [name]: flattenSkillInputs(declared) }));
+    } catch {
+      actions.showNotification(`Error loading inputs for "${name}"`);
+    }
+  },
+
+  /** Takes a skill off the row, with what the user typed into its inputs. */
+  detach(name: string): void {
+    store.set(selectedSkillNamesAtom, (prev) => prev.filter((n) => n !== name));
+    store.set(skillInputValuesAtom, (prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([skill]) => skill !== name))
+    );
+  },
+
+  /** Records what the user typed into one of an added skill's inputs. */
+  setInput(skill: string, input: string, value: unknown): void {
+    store.set(skillInputValuesAtom, (prev) => ({
+      ...prev,
+      [skill]: { ...prev[skill], [input]: value },
+    }));
+  },
+
+  /** Empties the skill row, with what the user typed into the skills' inputs. */
+  clearRow(): void {
+    store.set(selectedSkillNamesAtom, []);
+    store.set(skillInputValuesAtom, {});
   },
 
   toggleSelected(name: string): void {

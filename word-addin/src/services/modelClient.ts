@@ -1,13 +1,13 @@
 import { store, modelsAtom, selectedModelIdAtom } from "@/store";
 import { actions } from "@/actions";
-import { groupModels, defaultSelection, type ModelListResponse } from "@/domain/models";
-import { listModelsApiV1ModelsGet } from "@/generated/sdk.gen";
+import { groupModels, defaultSelection, type ModelListResponse } from "@/lib/models";
+import { apiRequest } from "@/services/apiClient";
 
 /**
  * `GET /api/v1/models` — response comes back untyped (`unknown`) from the
  * generated client (the backend forwards the gateway's merged payload
  * verbatim, no declared `response_model`), so it's cast to
- * `domain/models.ts`'s hand-mirrored `ModelListResponse` — same caveat as
+ * `lib/models.ts`'s hand-mirrored `ModelListResponse` — same caveat as
  * `skillClient.ts`'s catalog methods (see ../../CLAUDE.md's "Type fidelity
  * varies by endpoint").
  *
@@ -17,12 +17,16 @@ import { listModelsApiV1ModelsGet } from "@/generated/sdk.gen";
  */
 export const modelClient = {
   async get(): Promise<void> {
-    const { data, error } = await listModelsApiV1ModelsGet();
-    if (error || !data) {
+    // apiRequest, not the generated listModelsApiV1ModelsGet: the generated client doesn't
+    // refresh an expired access token, so a task pane reopened after expiry got a 401 here
+    // and kept an empty model list. apiRequest refreshes and retries once.
+    let models: ModelListResponse;
+    try {
+      models = await apiRequest<ModelListResponse>("/models");
+    } catch {
       actions.showNotification(`Error Loading Models`);
       return;
     }
-    const models = data as ModelListResponse;
     store.set(modelsAtom, models);
 
     const selected = defaultSelection(groupModels(models));

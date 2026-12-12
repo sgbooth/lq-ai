@@ -4,8 +4,7 @@ import { useDebouncedValue } from "@mantine/hooks";
 import React from "react";
 
 //! This is just scaffolding. Maybe could make it more concrete by adding
-//! a value array, include a partial function, etc.  
-
+//! a value array, include a partial function, etc.
 
 type Props = {
   //onSelect: (docketId:string) => void;
@@ -20,7 +19,6 @@ export const indigoPill = {
   },
 };
 
-
 export const PillAutocomplete: React.FC<Props> = ({ onSelect, value }) => {
   let [text, setText] = React.useState<string>("");
   let [debouncedText] = useDebouncedValue(text, 400);
@@ -33,7 +31,7 @@ export const PillAutocomplete: React.FC<Props> = ({ onSelect, value }) => {
 
   useEffectAsync(async () => {
     if (debouncedText && text.trim().length > 1) {
-      //This is for searching. You would set loading, get the Partials, 
+      //This is for searching. You would set loading, get the Partials,
     }
   }, [debouncedText]);
 

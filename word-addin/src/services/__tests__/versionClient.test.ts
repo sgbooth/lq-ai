@@ -1,6 +1,6 @@
 /**
  * Tests for `src/services/versionClient.ts`'s `fetchVersionInfo`. Pure
- * compare/classify helper tests live in `domain/__tests__/version.test.ts`.
+ * compare/classify helper tests live in `lib/__tests__/version.test.ts`.
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
@@ -10,7 +10,7 @@ vi.mock("@/generated/sdk.gen", () => ({
 
 import { getVersionApiV1WordAddinVersionGet } from "@/generated/sdk.gen";
 import { fetchVersionInfo } from "@/services/versionClient";
-import type { VersionHandshakeResponse } from "@/domain/version";
+import type { VersionHandshakeResponse } from "@/lib/version";
 
 const HANDSHAKE: VersionHandshakeResponse = {
   deployment_version: "0.3.0",

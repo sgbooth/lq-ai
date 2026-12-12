@@ -1,5 +1,5 @@
-import { skillClient } from "@/services/skillClient";
 import { modelClient } from "@/services/modelClient";
+import { skillClient } from "@/services/skillClient";
 
 /**
  * Startup data load — call once, after a session is confirmed to exist

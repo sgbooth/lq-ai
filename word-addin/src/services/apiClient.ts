@@ -54,7 +54,7 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
 }
 
 /** Returns the raw streaming `Response` for the caller to pipe into
- *  `../domain/chat.ts`'s `consumeMessageStream`. Only the pre-stream
+ *  `../lib/chat.ts`'s `consumeMessageStream`. Only the pre-stream
  *  failure case (a non-2xx status before any bytes arrive) is normalized
  *  here — mid-stream failures arrive as an `error` SSE frame instead. */
 export async function apiStreamRequest(path: string, init?: RequestInit): Promise<Response> {

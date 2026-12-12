@@ -1,20 +1,43 @@
-import { composerDraftAtom, stickyDirtyAtom, stickyEnabledAtom, store } from "@/store";
+import {
+  composerDraftAtom,
+  stickyDirtyAtom,
+  stickyEnabledAtom,
+  store,
+  textSizeAtom,
+} from "@/store";
+import { textSizeScale } from "@/lib/textSize";
 import { notifications } from "@mantine/notifications";
 
 let checkForClipboardAccess = () => {
   const isOfficeOnline =
-    typeof Office !== "undefined" &&
-    Office.context?.platform === Office.PlatformType?.OfficeOnline;
+    typeof Office !== "undefined" && Office.context?.platform === Office.PlatformType?.OfficeOnline;
   const hasClipboard =
     !isOfficeOnline &&
     typeof navigator !== "undefined" &&
     typeof navigator.clipboard !== "undefined" &&
     typeof navigator.clipboard.write === "function" &&
     typeof ClipboardItem !== "undefined";
-  return hasClipboard
-}
+  return hasClipboard;
+};
 
 export let actions = {
+  /**
+   * Applies the text size from Settings to the page as `--mantine-scale`, and keeps it
+   * applied as it changes; returns the unsubscribe. Called once at startup from
+   * taskpane.tsx, so the sign-in screen gets it too. Inline on <html>, the variable wins over
+   * the one Mantine writes for :root.
+   */
+  watchTextSize(): () => void {
+    const root = document.documentElement;
+    const apply = () =>
+      root.style.setProperty("--mantine-scale", String(textSizeScale(store.get(textSizeAtom))));
+    apply();
+    const unsubscribe = store.sub(textSizeAtom, apply);
+    return () => {
+      unsubscribe();
+      root.style.removeProperty("--mantine-scale");
+    };
+  },
 
   setComposerDraft(text: string) {
     store.set(composerDraftAtom, text);
@@ -34,8 +57,7 @@ export let actions = {
       title,
       message,
       autoClose,
-      color: "var(--mantine-color-sage-6)",
-      style: { border: "var(--mantine-color-sage-6)" },
+      color: "ink",
     });
   },
 
@@ -49,7 +71,6 @@ export let actions = {
       message,
       autoClose,
       color: "red",
-      style: { border: "var(--mantine-color-red-6)" },
     });
   },
 
@@ -67,9 +88,8 @@ export let actions = {
     }
   },
 
-  async copyToClipboard (text: string) {
-    const hasClipboard = checkForClipboardAccess()
-    
+  async copyToClipboard(text: string) {
+    const hasClipboard = checkForClipboardAccess();
 
     if (!hasClipboard) {
       this.showErrorNotification("Error", "Clipboard is Unavailable");
@@ -83,7 +103,7 @@ export let actions = {
     return;
   },
 
-  async copyHtmlToClipboard (text: string) {
+  async copyHtmlToClipboard(text: string) {
     const plainText =
       typeof document !== "undefined"
         ? (() => {
@@ -100,11 +120,5 @@ export let actions = {
     } catch {
       this.showErrorNotification("Error", "Unable to Copy to Clipboard");
     }
-
-  }
-
+  },
 };
-
-
-
- 

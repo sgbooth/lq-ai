@@ -1,16 +1,16 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
-vi.mock("@/generated/sdk.gen", () => ({
-  listModelsApiV1ModelsGet: vi.fn(),
+vi.mock("@/services/apiClient", () => ({
+  apiRequest: vi.fn(),
 }));
 
 vi.mock("@/actions", () => ({ actions: { showNotification: vi.fn() } }));
 
-import { listModelsApiV1ModelsGet } from "@/generated/sdk.gen";
+import { apiRequest } from "@/services/apiClient";
 import { store, resetStoreForTests, modelsAtom, selectedModelIdAtom } from "@/store";
 import { modelClient } from "@/services/modelClient";
 import { actions } from "@/actions";
-import type { ModelListResponse } from "@/domain/models";
+import type { ModelListResponse } from "@/lib/models";
 
 const MODELS: ModelListResponse = {
   object: "list",
@@ -37,24 +37,22 @@ const MODELS: ModelListResponse = {
 describe("modelClient", () => {
   beforeEach(() => {
     resetStoreForTests();
-    vi.mocked(listModelsApiV1ModelsGet).mockReset();
+    vi.mocked(apiRequest).mockReset();
     vi.mocked(actions.showNotification).mockReset();
   });
 
   it("get() populates modelsAtom and defaults the selection to the smart alias", async () => {
-    vi.mocked(listModelsApiV1ModelsGet).mockResolvedValue({ data: MODELS, error: undefined });
+    vi.mocked(apiRequest).mockResolvedValue(MODELS);
 
     await modelClient.get();
 
+    expect(apiRequest).toHaveBeenCalledWith("/models");
     expect(store.get(modelsAtom)).toEqual(MODELS);
     expect(store.get(selectedModelIdAtom)).toBe("smart");
   });
 
   it("get() notifies instead of throwing on failure", async () => {
-    vi.mocked(listModelsApiV1ModelsGet).mockResolvedValue({
-      data: undefined,
-      error: { detail: [] },
-    });
+    vi.mocked(apiRequest).mockRejectedValue(new Error("401"));
 
     await modelClient.get();
 
@@ -63,10 +61,7 @@ describe("modelClient", () => {
   });
 
   it("get() defaults selection to null when no models are configured", async () => {
-    vi.mocked(listModelsApiV1ModelsGet).mockResolvedValue({
-      data: { object: "list", data: [] },
-      error: undefined,
-    });
+    vi.mocked(apiRequest).mockResolvedValue({ object: "list", data: [] });
 
     await modelClient.get();
 

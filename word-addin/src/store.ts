@@ -16,10 +16,13 @@
  * one place that has to stay in sync with "what atoms exist."
  */
 import { atom, getDefaultStore, PrimitiveAtom } from "jotai";
+import { atomWithStorage } from "jotai/utils";
 
-import { SkillSummary } from "@/domain/types";
-import type { ModelListResponse } from "@/domain/models";
-import { toDocumentChatMessage, type DocumentChatTurn } from "@/domain/documentChat";
+import { SkillSummary } from "@/lib/types";
+import type { ModelListResponse } from "@/lib/models";
+import type { SkillInputDef, SkillInputValues } from "@/lib/skillInputs";
+import { TEXT_SIZE } from "@/lib/textSize";
+import { toDocumentChatMessage, type DocumentChatTurn } from "@/lib/documentChat";
 import type {
   CurrentTierResponse,
   Playbook,
@@ -30,6 +33,18 @@ import type {
 export const store = getDefaultStore();
 
 /* #region Atoms */
+
+/**
+ * The task pane's text size in px (lib/textSize.ts), set in Settings. Kept on this computer
+ * in localStorage, like the colour scheme, and read at once so the pane doesn't draw at the
+ * default first. actions.watchTextSize applies it to the page.
+ */
+export const textSizeAtom = atomWithStorage(
+  "lq-ai.wordAddin.textSize",
+  TEXT_SIZE.default,
+  undefined,
+  { getOnInit: true }
+);
 
 export const composerDraftAtom = atom<string>("");
 export const stickyEnabledAtom = atom<boolean>(false);
@@ -61,6 +76,21 @@ export const selectedSkillsAtom = atom((get) => {
   return get(skillsAtom).filter((s) => names.includes(s.name));
 });
 
+/**
+ * Settings' "Keep skills on", as in the web app's chat panel: off, the skills in the row go
+ * with the next message only and the row clears once it is answered; on, they stay for
+ * follow-up messages. Off by default, as on the web; kept on this computer.
+ */
+export const keepSkillsOnAtom = atomWithStorage("lq-ai.wordAddin.keepSkillsOn", false, undefined, {
+  getOnInit: true,
+});
+
+/** Each added skill's declared inputs (GET /skills/{name}/inputs), loaded when it is added. */
+export const skillInputDefsAtom = atom<Record<string, SkillInputDef[] | undefined>>({});
+
+/** What the user has typed into each added skill's inputs. */
+export const skillInputValuesAtom = atom<SkillInputValues>({});
+
 //User-authored skills — a distinct resource from the catalog above
 // (`/api/v1/user-skills`, see services/skillClient.ts's `userSkillClient`).
 export const userSkillsAtom = atom<UserSkillResponse[]>([]);
@@ -85,6 +115,10 @@ export const currentTierAtom = atom<CurrentTierResponse | null>(null);
 export function resetStoreForTests(): void {
   store.set(skillsAtom, []);
   store.set(selectedSkillNamesAtom, []);
+  store.set(textSizeAtom, TEXT_SIZE.default);
+  store.set(keepSkillsOnAtom, false);
+  store.set(skillInputDefsAtom, {});
+  store.set(skillInputValuesAtom, {});
   store.set(userSkillsAtom, []);
   store.set(userSkillVersionsAtom, []);
 

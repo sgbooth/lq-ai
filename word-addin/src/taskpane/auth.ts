@@ -98,7 +98,7 @@ client.setConfig({ baseUrl: deploymentOrigin() });
 // way.
 //
 // NOTE: this does not retry on 401 the way `authenticatedFetch` does —
-// see word-addin/CLAUDE.md's "Required runtime wiring" section. A
+// see word-addin/AGENTS.md, "Wiring every call needs". A
 // generated-client call that 401s because the access token expired
 // returns `error` to the caller rather than transparently refreshing
 // and retrying; callers currently just surface that as a notification.

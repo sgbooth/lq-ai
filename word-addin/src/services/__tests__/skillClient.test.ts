@@ -15,9 +15,9 @@ vi.mock("@/generated/sdk.gen", () => ({
 }));
 
 vi.mock("@/actions", () => ({ actions: { showNotification: vi.fn() } }));
+vi.mock("@/services/apiClient", () => ({ apiRequest: vi.fn() }));
 
 import {
-  listSkillsApiV1SkillsGet,
   autocompleteSkillsApiV1SkillsAutocompleteGet,
   getSkillApiV1SkillsSkillNameGet,
   forkSkillApiV1SkillsSkillNameForkPost,
@@ -32,11 +32,14 @@ import {
   skillsAtom,
   selectedSkillNamesAtom,
   selectedSkillsAtom,
+  skillInputDefsAtom,
+  skillInputValuesAtom,
   userSkillsAtom,
 } from "@/store";
+import { apiRequest } from "@/services/apiClient";
 import { skillClient, userSkillClient } from "@/services/skillClient";
 import { actions } from "@/actions";
-import type { SkillSummary } from "@/domain/types";
+import type { SkillSummary } from "@/lib/types";
 import type { UserSkillResponse } from "@/generated/types.gen";
 
 const SKILLS: SkillSummary[] = [
@@ -59,7 +62,7 @@ const USER_SKILL: UserSkillResponse = {
 describe("skillClient", () => {
   beforeEach(() => {
     resetStoreForTests();
-    vi.mocked(listSkillsApiV1SkillsGet).mockReset();
+    vi.mocked(apiRequest).mockReset();
     vi.mocked(autocompleteSkillsApiV1SkillsAutocompleteGet).mockReset();
     vi.mocked(getSkillApiV1SkillsSkillNameGet).mockReset();
     vi.mocked(forkSkillApiV1SkillsSkillNameForkPost).mockReset();
@@ -68,19 +71,16 @@ describe("skillClient", () => {
   });
 
   it("get() populates skillsAtom on success", async () => {
-    vi.mocked(listSkillsApiV1SkillsGet).mockResolvedValue({ data: SKILLS, error: undefined });
+    vi.mocked(apiRequest).mockResolvedValue(SKILLS);
 
     await skillClient.get();
 
-    expect(listSkillsApiV1SkillsGet).toHaveBeenCalled();
+    expect(apiRequest).toHaveBeenCalledWith("/skills");
     expect(store.get(skillsAtom)).toEqual(SKILLS);
   });
 
   it("get() notifies instead of throwing on failure", async () => {
-    vi.mocked(listSkillsApiV1SkillsGet).mockResolvedValue({
-      data: undefined,
-      error: { detail: [] },
-    });
+    vi.mocked(apiRequest).mockRejectedValue(new Error("401"));
 
     await skillClient.get();
 
@@ -122,7 +122,7 @@ describe("skillClient", () => {
       data: undefined,
       error: undefined,
     });
-    vi.mocked(listSkillsApiV1SkillsGet).mockResolvedValue({ data: SKILLS, error: undefined });
+    vi.mocked(apiRequest).mockResolvedValue(SKILLS);
     vi.mocked(listUserSkillsApiV1UserSkillsGet).mockResolvedValue({
       data: [USER_SKILL],
       error: undefined,
@@ -146,7 +146,7 @@ describe("skillClient", () => {
 
     await skillClient.fork("nda-review");
 
-    expect(listSkillsApiV1SkillsGet).not.toHaveBeenCalled();
+    expect(apiRequest).not.toHaveBeenCalled();
     expect(actions.showNotification).toHaveBeenCalledWith('Error forking "nda-review"');
   });
 
@@ -159,11 +159,51 @@ describe("skillClient", () => {
   });
 
   it("selectedSkillsAtom derives full SkillSummary objects for selected names", async () => {
-    vi.mocked(listSkillsApiV1SkillsGet).mockResolvedValue({ data: SKILLS, error: undefined });
+    vi.mocked(apiRequest).mockResolvedValue(SKILLS);
     await skillClient.get();
 
     skillClient.toggleSelected("msa-review");
     expect(store.get(selectedSkillsAtom)).toEqual([SKILLS[1]]);
+  });
+
+  it("attach() adds the skill once and loads its inputs once", async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      name: "nda-review",
+      required: [{ name: "document", type: "document" }],
+      optional: [{ name: "party" }],
+    });
+
+    await skillClient.attach("nda-review");
+    await skillClient.attach("nda-review");
+
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+    expect(apiRequest).toHaveBeenCalledWith("/skills/nda-review/inputs");
+    expect(store.get(selectedSkillNamesAtom)).toEqual(["nda-review"]);
+    expect(store.get(skillInputDefsAtom)["nda-review"]).toEqual([
+      { name: "document", type: "document", required: true },
+      { name: "party", required: false },
+    ]);
+  });
+
+  it("attach() keeps the skill but notifies when its inputs can't be loaded", async () => {
+    vi.mocked(apiRequest).mockRejectedValue(new Error("500"));
+
+    await skillClient.attach("nda-review");
+
+    expect(store.get(selectedSkillNamesAtom)).toEqual(["nda-review"]);
+    expect(actions.showNotification).toHaveBeenCalledWith('Error loading inputs for "nda-review"');
+  });
+
+  it("setInput() records a value and detach() drops the skill with its values", () => {
+    store.set(selectedSkillNamesAtom, ["nda-review", "msa-review"]);
+    skillClient.setInput("nda-review", "party", "Acme");
+    skillClient.setInput("msa-review", "party", "Beta");
+    expect(store.get(skillInputValuesAtom)["nda-review"]).toEqual({ party: "Acme" });
+
+    skillClient.detach("nda-review");
+
+    expect(store.get(selectedSkillNamesAtom)).toEqual(["msa-review"]);
+    expect(store.get(skillInputValuesAtom)).toEqual({ "msa-review": { party: "Beta" } });
   });
 
   it("clearSelected empties the selection", () => {

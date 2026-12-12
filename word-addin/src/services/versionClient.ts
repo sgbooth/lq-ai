@@ -1,6 +1,6 @@
 /**
  * Add-in ↔ deployment version handshake network call (M3-B8) — see
- * `domain/version.ts` for the types + comparison logic this wraps.
+ * `lib/version.ts` for the types + comparison logic this wraps.
  *
  * `App.tsx` calls `fetchVersionInfo()` once on mount, BEFORE the user has
  * signed in, and surfaces a non-compatible result as a dismissible,
@@ -19,7 +19,7 @@
  * `modelClient.get()`.
  */
 import { getVersionApiV1WordAddinVersionGet } from "@/generated/sdk.gen";
-import { classifyVersion, type VersionHandshakeResponse, type VersionInfo } from "@/domain/version";
+import { classifyVersion, type VersionHandshakeResponse, type VersionInfo } from "@/lib/version";
 
 /** Best-effort fetch of the version handshake. Never throws — the
  *  caller renders `status="unknown"` UI when the network call fails so

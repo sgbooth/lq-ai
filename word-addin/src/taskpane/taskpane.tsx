@@ -8,15 +8,17 @@
  * context available without a separate readiness check.
  */
 import { createRoot } from "react-dom/client";
-import { App } from "@/components/App";
-import { theme } from "@/taskpane/theme";
+import { App } from "@/taskpane/App";
+import { cssVariablesResolver, theme } from "@/taskpane/theme";
 import { MantineProvider } from "@mantine/core";
 import { Notifications } from "@mantine/notifications";
 import { AuthProvider } from "@/auth/AuthContext";
+import { actions } from "@/actions";
 import { store } from "@/store";
 import { Provider } from "jotai";
 import "@mantine/core/styles.css";
 import "@mantine/notifications/styles.css";
+import "@mantine/tiptap/styles.css";
 import "@/taskpane/taskpane.css";
 
 Office.onReady(() => {
@@ -26,9 +28,16 @@ Office.onReady(() => {
     // we want a visible failure surface rather than a silent no-op.
     throw new Error("lq-taskpane-root element missing from taskpane.html");
   }
+  // Before the first render, so the pane draws at the chosen text size from the start.
+  actions.watchTextSize();
   const root = createRoot(container);
   root.render(
-    <MantineProvider theme={theme}>
+    <MantineProvider
+      theme={theme}
+      cssVariablesResolver={cssVariablesResolver}
+      // The user's choice from Settings, kept by Mantine in localStorage; light until then.
+      defaultColorScheme="light"
+    >
       {/* Portal target for actions.showNotification() (src/actions.ts) —
           notifications.show() no-ops without this mounted once in the tree. */}
       <Notifications />

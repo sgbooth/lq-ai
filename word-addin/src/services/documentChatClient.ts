@@ -29,7 +29,7 @@ import type {
   DocumentChatParagraph,
   DocumentChatResponse,
   DocumentChatTurn,
-} from "@/domain/documentChat";
+} from "@/lib/documentChat";
 import { docxHelper } from "@/commands/docxHelper";
 
 
@@ -38,7 +38,7 @@ import { docxHelper } from "@/commands/docxHelper";
 /** Reads every paragraph out of the currently-open Word document via
  *  `docxHelper` and assigns each one the array-index `paragraphId` the
  *  `DocumentChatCreate`/citation contract expects (see
- *  `domain/documentChat.ts`) — always re-enumerated fresh, never
+ *  `lib/documentChat.ts`) — always re-enumerated fresh, never
  *  cached, since edits between turns would desync a cached index. */
 async function getDocumentParagraphs(): Promise<DocumentChatParagraph[]> {
   let paragraphs: DocumentChatParagraph[] = [];
