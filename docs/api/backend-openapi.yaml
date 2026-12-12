@@ -7706,6 +7706,17 @@ components:
           maxItems: 16
           nullable: true
           description: Skill names to assemble into the system message (same mechanism as regular chat).
+        skillInputs:
+          type: object
+          nullable: true
+          additionalProperties:
+            type: object
+            additionalProperties: true
+          description: |
+            Per-skill input bindings, keyed by skill name, forwarded to
+            the gateway as `lq_ai_skill_inputs`. A skill in `skills`
+            whose required inputs are not bound here is rejected by the
+            gateway (`SkillInputMissing`), as in regular chat.
 
     DocumentChatCitation:
       type: object

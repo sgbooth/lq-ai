@@ -15,9 +15,11 @@ before a stale manifest reached an operator's sideload.
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
+from unittest.mock import AsyncMock
 from xml.etree import ElementTree
 
 import pytest
@@ -30,9 +32,16 @@ from app.api.word_addin import (
     DEFAULT_PROVIDER_NAME,
     render_manifest,
 )
+from app.clients.gateway import GatewayClient, get_gateway_client
 from app.db.session import get_db
 from app.main import app
 from app.models.user import User
+from app.schemas.gateway import (
+    ChatCompletionChoice,
+    ChatCompletionMessage,
+    ChatCompletionResponse,
+    ChatCompletionUsage,
+)
 from app.security import create_access_token, hash_password
 
 
@@ -367,3 +376,88 @@ async def test_get_version_reports_api_package_version(client: AsyncClient) -> N
     response = await client.get(VERSION_PATH)
     assert response.status_code == 200
     assert response.json()["deployment_version"] == api_version
+
+
+# ---------------------------------------------------------------------------
+# POST /api/v1/word-addin/document-chat — skill inputs reach the gateway
+# ---------------------------------------------------------------------------
+
+
+def _document_chat_gateway(reply: str) -> AsyncMock:
+    """A GatewayClient mock whose chat_completion returns ``reply`` as emit_answer."""
+
+    mock = AsyncMock(spec=GatewayClient)
+    mock.chat_completion.return_value = ChatCompletionResponse(
+        id="cmpl_doc_chat",
+        created=0,
+        model="claude-haiku-4-5",
+        choices=[
+            ChatCompletionChoice(
+                index=0,
+                message=ChatCompletionMessage(
+                    role="assistant",
+                    content=None,
+                    tool_calls=[
+                        {
+                            "id": "call_1",
+                            "type": "function",
+                            "function": {
+                                "name": "emit_answer",
+                                "arguments": json.dumps({"response": reply, "citations": []}),
+                            },
+                        }
+                    ],
+                ),
+                finish_reason="tool_calls",
+            )
+        ],
+        usage=ChatCompletionUsage(prompt_tokens=10, completion_tokens=5, total_tokens=15),
+    )
+    return mock
+
+
+@pytest.mark.integration
+async def test_document_chat_forwards_skill_inputs_to_gateway(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    user = await _make_user(db_session)
+    gateway = _document_chat_gateway("Done.")
+    app.dependency_overrides[get_gateway_client] = lambda: gateway
+    try:
+        resp = await client.post(
+            "/api/v1/word-addin/document-chat",
+            headers=_bearer(user),
+            json={
+                "userInstruction": '{"input": {"instruction": "Review it"}}',
+                "skills": ["nda-review"],
+                "skillInputs": {"nda-review": {"document": "The open Word document."}},
+            },
+        )
+    finally:
+        app.dependency_overrides.pop(get_gateway_client, None)
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["content"] == "Done."
+    sent = gateway.chat_completion.call_args.args[0]
+    assert sent.lq_ai_skills == ["nda-review"]
+    assert sent.lq_ai_skill_inputs == {"nda-review": {"document": "The open Word document."}}
+
+
+@pytest.mark.integration
+async def test_document_chat_sends_no_skill_inputs_when_omitted(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    user = await _make_user(db_session)
+    gateway = _document_chat_gateway("Hi.")
+    app.dependency_overrides[get_gateway_client] = lambda: gateway
+    try:
+        resp = await client.post(
+            "/api/v1/word-addin/document-chat",
+            headers=_bearer(user),
+            json={"userInstruction": '{"input": {"instruction": "Hello"}}'},
+        )
+    finally:
+        app.dependency_overrides.pop(get_gateway_client, None)
+
+    assert resp.status_code == 200, resp.text
+    assert gateway.chat_completion.call_args.args[0].lq_ai_skill_inputs == {}

@@ -430,6 +430,11 @@ class DocumentChatCreate(BaseModel):
         min_length=1, max_length=MAX_USER_INSTRUCTION_CHARS, alias="userInstruction"
     )
     skills: list[str] | None = Field(default=None, max_length=16)
+    skill_inputs: dict[str, dict[str, Any]] | None = Field(default=None, alias="skillInputs")
+    """Per-skill input bindings, keyed by skill name, forwarded to the
+    gateway as ``lq_ai_skill_inputs``. Same shape and checks as regular
+    chat's ``skill_inputs``: the gateway rejects a skill in ``skills``
+    whose required inputs aren't bound here (``SkillInputMissing``)."""
     model: str | None = Field(default=None, max_length=200)
     stream: bool = False
     """Accepted for forward-compatibility with the frontend's
@@ -627,6 +632,7 @@ async def document_chat(
         tools=[EMIT_ANSWER_TOOL],
         tool_choice=EMIT_ANSWER_TOOL_CHOICE,
         lq_ai_skills=body.skills or [],
+        lq_ai_skill_inputs=body.skill_inputs or {},
         lq_ai_user_id=str(user.id),
     )
 
